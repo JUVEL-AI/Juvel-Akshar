@@ -19,22 +19,29 @@ NOT_CONNECTED_SHOW_SECONDS = 120   # a call that did not connect leaves the card
 
 
 def source_labels(engine) -> dict:
-    """source key -> sheet name, read once per dashboard load (not once per row)."""
+    """source key -> (sheet name, tab), read once per dashboard load (not once per row). Sheets switched off are included,
+    so parents already read from them still show where they came from."""
     from . import sheets_admin
     try:
-        return {("sheet_" + s["id"]): s["label"] for s in sheets_admin.configured(engine)}
+        saved = sheets_admin.load(engine)["sheets"] or sheets_admin.configured(engine)
+        return {("sheet_" + s["id"]): (s["label"], s.get("worksheet", "")) for s in saved}
     except Exception:
         return {}
 
 
 def source_label(labels: dict, source: str) -> str:
-    """Short, plain name of where an enquiry came from (Meta, Google Ads, Website)."""
-    name = labels.get(source, source or "")
+    """Short, plain name of where an enquiry came from: the sheet (Meta, Google Ads, Website) and its tab."""
+    name, tab = labels.get(source) or (source or "", "")
+    if source and source.startswith("sheet_") and source not in labels:
+        return "Sheet (removed)"
     low = name.lower()
     for key, out in (("google", "Google Ads"), ("meta", "Meta"), ("website", "Website"), ("sm lead", "Website")):
         if key in low:
-            return out
-    return {"webhook": "Webhook", "test": "Test"}.get(source, name)
+            name = out
+            break
+    else:
+        name = {"webhook": "Webhook", "test": "Test"}.get(source, name)
+    return f"{name} · {tab}" if tab and tab.lower() != name.lower() else name
 
 
 def trim(out: dict, limit: int = 3_000_000) -> dict:

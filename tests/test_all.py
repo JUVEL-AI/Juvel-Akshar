@@ -1401,3 +1401,12 @@ def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     assert s.one("SELECT COUNT(*) n FROM leads WHERE status='NEEDS_REVIEW' AND note LIKE '%switched off%'")["n"] == 3
     assert e.tick(MON_10AM) == []
     assert e.queue_parked(MON_10AM, "t")["queued"] == 0
+
+
+def test_calling_card_names_the_sheet_and_tab_even_when_the_sheet_is_off():
+    from juvelcall import console
+    labels = {"sheet_abc1": ("Website form, new (SM Lead tab, stopped", "Meta leads"), "sheet_g": ("Google Ads", "Google Ads")}
+    assert console.source_label(labels, "sheet_abc1") == "Website · Meta leads"
+    assert console.source_label(labels, "sheet_g") == "Google Ads"
+    assert console.source_label(labels, "sheet_gone") == "Sheet (removed)"
+    assert console.source_label(labels, "test") == "Test"
