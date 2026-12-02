@@ -251,9 +251,9 @@ class Engine:
         if self.control_state() != "running":
             self.watchdog(now)               # only closes stuck calls while paused/stopped
             return placed
-        placed += self._advance_recall(now)
-        rows = self.store.q(
-            "SELECT * FROM leads WHERE source<>'test' AND status IN (?,?) AND next_attempt_at<=? ORDER BY allow_old, next_attempt_at, id DESC LIMIT ?",
+        rows = self.store.q(                              # order of calling: 1) new enquiries not yet called (the day before first, as the day starts),
+            "SELECT * FROM leads WHERE source<>'test' AND status IN (?,?) AND next_attempt_at<=? "      # 2) older enquiries not yet called, 3) second tries
+            "ORDER BY CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC LIMIT ?",
             (Status.QUEUED.value, Status.RETRY.value, iso(now), limit))
         pace = int(self.c.get("backfill_per_minute", 3) or 3)       # older enquiries (start-date catch-up) go out a few a minute
         caught_up = self.store.one(                       # older-enquiry calls already placed in the last 60 s (every webhook also runs a tick)
@@ -291,6 +291,7 @@ class Engine:
                 holds[r["campus"]] = now + timedelta(seconds=int(self.c.get("min_gap_seconds", 30) or 0))
                 if r["allow_old"]:
                     caught_up += 1
+        placed += self._advance_recall(now)               # asked-for call-backs go last, after every enquiry that has not been called yet
         self.watchdog(now)
         return placed
 

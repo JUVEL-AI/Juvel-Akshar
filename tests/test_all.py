@@ -1410,3 +1410,16 @@ def test_calling_card_names_the_sheet_and_tab_even_when_the_sheet_is_off():
     assert console.source_label(labels, "sheet_g") == "Google Ads"
     assert console.source_label(labels, "sheet_gone") == "Sheet (removed)"
     assert console.source_label(labels, "test") == "Test"
+
+
+def test_calling_order_new_first_then_older_then_second_tries_and_callbacks():
+    e, s, d, n = mk()
+    e.ingest([lead(f"n{i}", phone=f"98765610{i:02d}", at=MON_10AM, campus="tng") for i in range(3)], MON_10AM)
+    ids = [r["id"] for r in s.q("SELECT id FROM leads ORDER BY id")]
+    s.update_lead(ids[0], MON_10AM, allow_old=1)                                   # an older enquiry, never called
+    s.update_lead(ids[1], MON_10AM, attempts=1, status="RETRY")                    # a second try, due
+    order = [r["id"] for r in s.q("SELECT id FROM leads WHERE status IN ('QUEUED','RETRY') ORDER BY "
+                                  "CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC")]
+    assert order == [ids[2], ids[0], ids[1]]
+    assert e.tick(MON_10AM)                                                        # and the first call goes to the new enquiry
+    assert s.one("SELECT status FROM leads WHERE id=?", (ids[2],))["status"] == "CALLING"
