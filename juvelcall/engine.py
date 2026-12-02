@@ -251,10 +251,15 @@ class Engine:
         if self.control_state() != "running":
             self.watchdog(now)               # only closes stuck calls while paused/stopped
             return placed
-        rows = self.store.q(                              # order of calling: 1) new enquiries not yet called (the day before first, as the day starts),
-            "SELECT * FROM leads WHERE source<>'test' AND status IN (?,?) AND next_attempt_at<=? "      # 2) older enquiries not yet called, 3) second tries
-            "ORDER BY CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC LIMIT ?",
-            (Status.QUEUED.value, Status.RETRY.value, iso(now), limit))
+        rows = []                                         # order of calling: 1) new enquiries not yet called (the day before first, as the day starts),
+        for camp in self.cfg.campuses:                    # 2) older enquiries not yet called, 3) second tries.
+            if self.campus_state(camp) != "running" or not self._on_duty(camp):
+                continue                                  # a paused campus (or one with nobody on duty) must not crowd out the others
+            rows += self.store.q(
+                "SELECT * FROM leads WHERE source<>'test' AND campus=? AND status IN (?,?) AND next_attempt_at<=? "
+                "ORDER BY CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC LIMIT ?",
+                (camp, Status.QUEUED.value, Status.RETRY.value, iso(now), limit))
+        rows.sort(key=lambda r: (0 if (r["attempts"] == 0 and not r["allow_old"]) else 1 if r["attempts"] == 0 else 2, r["next_attempt_at"] or "", -r["id"]))
         pace = int(self.c.get("backfill_per_minute", 3) or 3)       # older enquiries (start-date catch-up) go out a few a minute
         caught_up = self.store.one(                       # older-enquiry calls already placed in the last 60 s (every webhook also runs a tick)
             "SELECT COUNT(*) n FROM calls c JOIN leads l ON l.id=c.lead_id WHERE l.allow_old=1 AND c.started_at>?",

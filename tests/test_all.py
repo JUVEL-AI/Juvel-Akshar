@@ -1423,3 +1423,13 @@ def test_calling_order_new_first_then_older_then_second_tries_and_callbacks():
     assert order == [ids[2], ids[0], ids[1]]
     assert e.tick(MON_10AM)                                                        # and the first call goes to the new enquiry
     assert s.one("SELECT status FROM leads WHERE id=?", (ids[2],))["status"] == "CALLING"
+
+
+def test_a_paused_campus_does_not_block_the_other_from_calling():
+    e, s, d, n = mk()
+    e.ingest([lead(f"t{i}", phone=f"98765620{i:02d}", at=MON_10AM, campus="t_nagar") for i in range(60)], MON_10AM)
+    e.ingest([lead("x1", phone="9876562999", at=MON_10AM + timedelta(seconds=5), campus="ecr")], MON_10AM + timedelta(seconds=5))
+    s.x("UPDATE leads SET allow_old=1")
+    e.set_campus_control("t_nagar", "pause", MON_10AM, "t")
+    assert e.tick(MON_10AM + timedelta(seconds=10))                                  # the 60 paused T Nagar leads come first in the queue, yet ECR is called
+    assert s.one("SELECT status FROM leads WHERE campus='ecr'")["status"] == "CALLING"
