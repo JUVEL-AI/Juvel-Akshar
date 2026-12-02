@@ -1387,3 +1387,17 @@ def test_parents_applying_for_an_earlier_year_are_not_called(monkeypatch):
     assert st["Old"]["status"] == "RESOLVED" and "2026-27" in st["Old"]["note"]
     assert st["Right"]["status"] != "RESOLVED" and st["Blank"]["status"] != "RESOLVED"
     assert st["Dup"]["status"] == "RESOLVED"
+
+
+def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
+    from juvelcall import sheets_admin
+    e, s, d, n = mk()
+    e.ingest([lead(f"w{i}", phone=f"98765600{i:02d}", at=MON_10AM, campus="tng") for i in range(3)], MON_10AM)
+    s.x("UPDATE leads SET source='sheet_abc1'")
+    s.kv_set("sheets", __import__("json").dumps({"sheets": [{"id": "abc1", "label": "A", "spreadsheet_id": "x", "worksheet": "w",
+                                                              "columns": {}, "enabled": True}]}))
+    payload = {"sheets": [{"id": "abc1", "label": "A", "spreadsheet_id": "1hqnfahxY-agKd8NiJ4l3lpz8Q4W3DzRjUYQdhJO0iLY", "worksheet": "w", "enabled": False}], "date_order": "mdy"}
+    sheets_admin.save(e, payload, MON_10AM, "t")
+    assert s.one("SELECT COUNT(*) n FROM leads WHERE status='NEEDS_REVIEW' AND note LIKE '%switched off%'")["n"] == 3
+    assert e.tick(MON_10AM) == []
+    assert e.queue_parked(MON_10AM, "t")["queued"] == 0

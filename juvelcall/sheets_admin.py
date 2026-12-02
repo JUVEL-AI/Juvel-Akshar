@@ -266,7 +266,14 @@ def validate(engine, payload: dict) -> dict:
 def save(engine, payload: dict, now: datetime, who: str) -> dict:
     from . import ops
     clean = validate(engine, payload)
+    was_on = {s["id"] for s in load(engine)["sheets"] if s.get("enabled", True)}
+    now_on = {s["id"] for s in clean["sheets"] if s.get("enabled", True)}
+    parked = 0
+    for sid in was_on - now_on:                              # switched off or removed: stop calling the parents already read from it
+        parked += engine.park_source("sheet_" + sid, now, "this sheet was switched off")
     engine.store.kv_set("sheets", json.dumps(clean))
+    if parked:
+        engine.store.add_audit(now, who, "sheets", f"{parked} waiting enquiries parked from switched-off sheets")
     engine.store.add_audit(now, who, "sheets", f"{len(clean['sheets'])} sheet(s)")
     ops.apply_overrides(engine)
     return view(engine)

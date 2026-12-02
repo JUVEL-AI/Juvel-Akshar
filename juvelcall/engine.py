@@ -749,6 +749,16 @@ class Engine:
         self.store.add_audit(now, who, "outcome", f"lead {lead_id}: {outcome}{' + do not disturb' if dnd else ''}")
         return None
 
+    def park_source(self, source: str, now: datetime, why: str) -> int:
+        """Stop calling the enquiries of one source that are still waiting (not yet called, or waiting for a retry).
+        They are kept, not deleted, with a note; the 'Call parked parents' button does not bring these back."""
+        n = self.store.one("SELECT COUNT(*) n FROM leads WHERE source=? AND status IN (?,?)",
+                           (source, Status.QUEUED.value, Status.RETRY.value))["n"]
+        if n:
+            self.store.x("UPDATE leads SET status=?, next_attempt_at=NULL, note=?, updated_at=? WHERE source=? AND status IN (?,?)",
+                         (Status.NEEDS_REVIEW.value, why[:300], iso(now), source, Status.QUEUED.value, Status.RETRY.value))
+        return n
+
     def report(self) -> dict:
         rows = self.store.q("SELECT status, COUNT(*) n FROM leads WHERE source<>'test' GROUP BY status")
         return {r["status"]: r["n"] for r in rows}
