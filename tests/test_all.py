@@ -1433,3 +1433,18 @@ def test_a_paused_campus_does_not_block_the_other_from_calling():
     e.set_campus_control("t_nagar", "pause", MON_10AM, "t")
     assert e.tick(MON_10AM + timedelta(seconds=10))                                  # the 60 paused T Nagar leads come first in the queue, yet ECR is called
     assert s.one("SELECT status FROM leads WHERE campus='ecr'")["status"] == "CALLING"
+
+
+def test_counselor_can_type_their_own_reason():
+    e, s, d, n = mk()
+    e.ingest([lead("o1", phone="9876563001", at=MON_10AM, campus="t_nagar")], MON_10AM)
+    lid = s.one("SELECT id FROM leads")["id"]
+    connect_call(s, lid)
+    assert "Type the reason" in e.set_outcome(lid, MON_10AM, "other", "viji", text="   ")
+    assert "under" in e.set_outcome(lid, MON_10AM, "other", "viji", text="x" * 300)
+    assert e.set_outcome(lid, MON_10AM, "other", "viji", text="Wants a  visit\nnext week, sibling already here") is None
+    r = s.one("SELECT outcome, note FROM leads WHERE id=?", (lid,))
+    assert r["outcome"] == "other" and "Wants a visit next week, sibling already here" in r["note"]
+    assert e.outcome_text(r["outcome"], r["note"]) == "Other: Wants a visit next week, sibling already here"
+    from juvelcall import ops
+    assert "Other: Wants a visit next week" in ops.export_csv(e, "2026-10-19", MON_10AM) + ops.export_calls_csv(e, "2026-10-19", MON_10AM)

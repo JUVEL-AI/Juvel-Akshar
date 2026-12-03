@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -726,14 +727,30 @@ class Engine:
     OUTCOME_CHOICES = {"interested_next": "Interested - next steps", "not_interested": "Not interested",
                        "needs_time": "Needs time to decide", "parent_callback": "Parent will call back",
                        "school_cannot_support": "School cannot support"}
+    OTHER_MAX = 200
     OUTCOMES = {**OUTCOME_CHOICES, "dnd": "Do not disturb",                   # older saves keep their wording
-                "admitted": "Admitted", "not_admitted": "Not admitted", "interested": "Interested, follow up"}
+                "admitted": "Admitted", "not_admitted": "Not admitted", "interested": "Interested, follow up",
+                "other": "Other (reason typed by the counselor)"}
 
-    def set_outcome(self, lead_id: int, now: datetime, outcome: str, who: str = "", dnd: bool = False) -> str | None:
+    @classmethod
+    def outcome_text(cls, outcome: str, note: str = "") -> str:
+        """Words for a saved outcome. For 'Other' it is the reason the counselor typed."""
+        if outcome == "other":
+            m = re.match(r"Other: (.*) \(marked by .*\)$", note or "", re.S)
+            return "Other: " + (m.group(1) if m else (note or ""))
+        return cls.OUTCOMES.get(outcome or "", "")
+
+    def set_outcome(self, lead_id: int, now: datetime, outcome: str, who: str = "", dnd: bool = False, text: str = "") -> str | None:
         """A counselor records how the conversation ended. Calling stops for this enquiry. With 'dnd' ticked the parent asked
         not to be called again: the number also goes on the do-not-call list. Returns an error message, or None when saved."""
-        if outcome not in self.OUTCOME_CHOICES and not (dnd and outcome in ("", "dnd")):
+        if outcome not in self.OUTCOME_CHOICES and outcome != "other" and not (dnd and outcome in ("", "dnd")):
             return "Unknown outcome"
+        text = " ".join(str(text or "").split())
+        if outcome == "other":
+            if not text:
+                return "Type the reason the parent gave"
+            if len(text) > self.OTHER_MAX:
+                return f"Keep the reason under {self.OTHER_MAX} characters"
         outcome = outcome or "dnd"
         r = self.store.one("SELECT status, phone FROM leads WHERE id=?", (lead_id,))
         if not r:
@@ -743,7 +760,8 @@ class Engine:
         if r["status"] != Status.TRANSFERRED.value and not self.store.one(
                 "SELECT 1 x FROM calls WHERE lead_id=? AND outcome=? LIMIT 1", (lead_id, "TRANSFERRED")):
             return "This parent has not been connected to a counselor yet, so no outcome can be saved"
-        note = f"{self.OUTCOMES[outcome]}{' - asked not to be disturbed' if dnd and outcome != 'dnd' else ''} (marked by {who or 'a counselor'})"
+        label = f"Other: {text}" if outcome == "other" else self.OUTCOMES[outcome]
+        note = f"{label}{' - asked not to be disturbed' if dnd and outcome != 'dnd' else ''} (marked by {who or 'a counselor'})"
         status = Status.RESOLVED.value
         if dnd:
             status = Status.DO_NOT_CALL.value

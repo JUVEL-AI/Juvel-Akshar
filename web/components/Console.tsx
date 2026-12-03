@@ -143,16 +143,17 @@ export default function Console({ data, demo, error, pinRequired = false, role =
     router.refresh();
   };
   const [leadMsg, setLeadMsg] = useState("");
-  const OUTCOMES: [string, string][] = [["interested_next", "Interested - next steps"], ["not_interested", "Not interested"], ["needs_time", "Needs time to decide"], ["parent_callback", "Parent will call back"], ["school_cannot_support", "School cannot support"]];
+  const OUTCOMES: [string, string][] = [["interested_next", "Interested - next steps"], ["not_interested", "Not interested"], ["needs_time", "Needs time to decide"], ["parent_callback", "Parent will call back"], ["school_cannot_support", "School cannot support"], ["other", "Other (type the reason)"]];
   const OUTCOME_LABEL: Record<string, string> = { ...Object.fromEntries(OUTCOMES), dnd: "Do not disturb", admitted: "Admitted", not_admitted: "Not admitted", interested: "Interested, follow up" };
-  const [pick, setPick] = useState<{ id: number; v: string; dnd: boolean }>({ id: 0, v: "", dnd: false });
-  const saveOutcome = async (id: number, v: string, dnd: boolean) => {
+  const [pick, setPick] = useState<{ id: number; v: string; dnd: boolean; text: string }>({ id: 0, v: "", dnd: false, text: "" });
+  const saveOutcome = async (id: number, v: string, dnd: boolean, text: string) => {
     if (demo || (!v && !dnd)) return;
+    if (v === "other" && !text.trim()) { setLeadMsg("Type the reason the parent gave"); return; }
     if (dnd && !window.confirm("Mark this parent as Do not disturb? They will never be called again.")) return;
-    const r = await fetch(`/api/outcome/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome: v, dnd }) });
+    const r = await fetch(`/api/outcome/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome: v, dnd, text }) });
     const j = await r.json().catch(() => ({}));
     setLeadMsg(r.ok ? "" : j.error || "Could not save");
-    if (r.ok) { setPick({ id: 0, v: "", dnd: false }); router.refresh(); }
+    if (r.ok) { setPick({ id: 0, v: "", dnd: false, text: "" }); router.refresh(); }
   };
   const leadAction = async (id: number, kind: "call" | "delete") => {
     if (demo) return;
@@ -409,17 +410,21 @@ export default function Console({ data, demo, error, pinRequired = false, role =
                       {!reached(sel) && <div className="sub" style={{ marginBottom: 8 }}>🔒 Locked until this parent is connected to a counselor, so a result cannot be saved on the wrong enquiry.</div>}
                       <select aria-label="Outcome" disabled={!reached(sel)} style={{ width: "100%", padding: "8px 10px", fontSize: 15 }}
                         value={pick.id === sel.id ? pick.v : (sel.outcome && OUTCOMES.some(([v]) => v === sel.outcome) ? sel.outcome : "")}
-                        onChange={(e) => setPick({ id: sel.id, v: e.target.value, dnd: pick.id === sel.id ? pick.dnd : false })}>
+                        onChange={(e) => setPick({ id: sel.id, v: e.target.value, dnd: pick.id === sel.id ? pick.dnd : false, text: pick.id === sel.id ? pick.text : "" })}>
                         <option value="">Choose what the parent said…</option>
                         {OUTCOMES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                       </select>
+                      {pick.id === sel.id && pick.v === "other" && (
+                        <textarea aria-label="Reason in your words" rows={3} maxLength={200} placeholder="Type what the parent told you (up to 200 characters)"
+                          value={pick.text} onChange={(e) => setPick({ ...pick, text: e.target.value })}
+                          style={{ width: "100%", marginTop: 8, padding: "8px 10px", fontSize: 15, background: "transparent", color: "inherit", border: "1px solid #2A3A4B", borderRadius: 8, resize: "vertical" }} />)}
                       <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 0 2px", fontSize: 14, cursor: "pointer" }}>
-                        <input type="checkbox" disabled={!reached(sel)} checked={pick.id === sel.id && pick.dnd} onChange={(e) => setPick({ id: sel.id, v: pick.id === sel.id ? pick.v : "", dnd: e.target.checked })} />
+                        <input type="checkbox" disabled={!reached(sel)} checked={pick.id === sel.id && pick.dnd} onChange={(e) => setPick({ id: sel.id, v: pick.id === sel.id ? pick.v : "", dnd: e.target.checked, text: pick.id === sel.id ? pick.text : "" })} />
                         Parent asked not to be called again (Do not disturb)
                       </label>
-                      <button type="button" className="fchip" style={{ marginTop: 6 }} disabled={!reached(sel) || pick.id !== sel.id || (!pick.v && !pick.dnd)}
-                        onClick={() => saveOutcome(sel.id, pick.v, pick.dnd)}>Save</button>
-                      {sel.outcome && <div className="sub" style={{ marginTop: 6 }}>Saved: {OUTCOME_LABEL[sel.outcome] ?? sel.outcome}. Calling has stopped for this enquiry.</div>}
+                      <button type="button" className="fchip" style={{ marginTop: 6 }} disabled={!reached(sel) || pick.id !== sel.id || (!pick.v && !pick.dnd) || (pick.v === "other" && !pick.text.trim())}
+                        onClick={() => saveOutcome(sel.id, pick.v, pick.dnd, pick.text)}>Save</button>
+                      {sel.outcome && <div className="sub" style={{ marginTop: 6 }}>Saved: {sel.outcome === "other" ? (sel.note || "Other") : (OUTCOME_LABEL[sel.outcome] ?? sel.outcome)}. Calling has stopped for this enquiry.</div>}
                     </fieldset>)}
                   {leadMsg && <div className="chip bad" role="alert" style={{ marginTop: 8 }}>{leadMsg}</div>}</div>
                 <div>

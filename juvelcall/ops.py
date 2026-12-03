@@ -510,7 +510,7 @@ def export_csv(engine, day: str | None, now: datetime, campus: str = "") -> str:
         w.writerow([parse(r["created_at"]).astimezone(cfg.tz).strftime("%d-%m-%Y %H:%M"), r["name"] or "",
                     r["student_name"] or "", r["grade"] or "", cfg.campuses.get(r["campus"], {}).get("label", r["campus"] or ""),
                     r["phone"] or r["phone_raw"] or "", r["status"], r["attempts"], first.get(r["id"], ""),
-                    r["transferred_to"] or "", engine.OUTCOMES.get(r["outcome"] or "", ""), r["note"] or ""])
+                    r["transferred_to"] or "", engine.outcome_text(r["outcome"] or "", r["note"] or ""), r["note"] or ""])
     return buf.getvalue()
 
 
@@ -527,7 +527,7 @@ def export_calls_csv(engine, day: str | None, now: datetime, campus: str = "") -
              else local.replace(hour=0, minute=0, second=0, microsecond=0))
     rows = engine.store.q(
         "SELECT c.started_at, c.attempt, c.outcome, c.ended_reason, c.duration_seconds, l.name, l.student_name, l.grade, l.campus, "
-        "l.phone, l.phone_raw, l.transferred_to, l.created_at, l.status, l.outcome AS lead_outcome FROM calls c JOIN leads l ON l.id=c.lead_id "
+        "l.phone, l.phone_raw, l.transferred_to, l.created_at, l.status, l.outcome AS lead_outcome, l.note AS lead_note FROM calls c JOIN leads l ON l.id=c.lead_id "
         "WHERE c.started_at>=? AND c.started_at<? AND l.source<>'test'" + (" AND l.campus=?" if campus else "") + " ORDER BY c.started_at",
         (iso(start), iso(start + timedelta(days=1))) + ((campus,) if campus else ()))
     buf = io.StringIO()
@@ -541,7 +541,7 @@ def export_calls_csv(engine, day: str | None, now: datetime, campus: str = "") -
                     CALL_RESULT.get(r["outcome"] or "", r["outcome"] or "In progress"),
                     (r["ended_reason"] or "").replace("call.in-progress.", "").replace("-", " "),
                     r["duration_seconds"] if r["duration_seconds"] is not None else "", r["transferred_to"] or "",
-                    engine.OUTCOMES.get(r["lead_outcome"] or "", ""), r["status"]])
+                    engine.outcome_text(r["lead_outcome"] or "", r["lead_note"] or ""), r["status"]])
     return buf.getvalue()
 
 
