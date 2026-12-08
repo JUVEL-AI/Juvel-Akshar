@@ -43,7 +43,7 @@ function timeline(l: Lead, campusLabel: string) {
   if (l.first_call_seconds !== null) t.push({ title: "Parent called", sub: `After ${mmss(l.first_call_seconds)} from the ${campusLabel} number`, color: "#3DDC97" });
   switch (l.status) {
     case "TRANSFERRED": t.push({ title: "Whisper played to the counselor", sub: "Student and class announced", color: "#3DDC97" }, { title: "Connected", sub: "Result saved", color: "#3DDC97" }); break;
-    case "ANSWERED_NOT_TRANSFERRED": t.push({ title: "Parent answered", sub: "Counselor and backup did not pick up", color: "#FFB547" }, { title: "Fallback message played", sub: "Parent was told a counselor will call back", color: "#FFB547" }, { title: "Email sent: call back needed", sub: "Parent details included", color: "#FF8A8A" }); break;
+    case "ANSWERED_NOT_TRANSFERRED": t.push({ title: "Parent answered, no counselor was free", sub: "Nobody could take the call, so the parent was not transferred", color: "#FFB547" }, { title: "Fallback message played", sub: "Parent was told a counselor will call back", color: "#FFB547" }, { title: "Email sent: call back needed", sub: "Parent details included", color: "#FF8A8A" }); break;
     case "RETRY": t.push({ title: "No answer", sub: `Attempt ${l.attempts} of 4. Next try inside calling hours`, color: "#FFB547" }); break;
     case "NO_RESPONSE": t.push({ title: "All 4 attempts used", sub: "Parent never answered", color: "#8FA1B5" }, { title: "Email sent: please try by hand", sub: "Parent details included", color: "#FF8A8A" }); break;
     default: if (l.note) t.push({ title: meta(l.status).label, sub: l.note, color: "#6AA7FF" });
@@ -509,7 +509,7 @@ export default function Console({ data, demo, error, pinRequired = false, role =
             {attn.map((l) => (
               <div className="it" key={l.id}>
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{l.status === "ANSWERED_NOT_TRANSFERRED" ? `Call back ${l.parent}` : l.status === "NO_RESPONSE" ? `${l.parent} did not answer` : `Check ${l.parent || "this"} enquiry`}</div>
-                <div className="sub" style={{ lineHeight: 1.5 }}>{label(l.campus)} · {l.phone} · {l.status === "ANSWERED_NOT_TRANSFERRED" ? "parent answered but no counselor was free" : l.note || meta(l.status).label}</div>
+                <div className="sub" style={{ lineHeight: 1.5 }}>{label(l.campus)} · {l.phone} · {l.status === "ANSWERED_NOT_TRANSFERRED" ? "Parent answered, no counselor was free" : l.note || meta(l.status).label}</div>
                 {!demo && <button type="button" className="fchip" style={{ marginTop: 8 }} onClick={() => markDone(l.id)}>Mark as done</button>}
               </div>
             ))}

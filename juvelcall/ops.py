@@ -514,7 +514,7 @@ def export_csv(engine, day: str | None, now: datetime, campus: str = "") -> str:
     return buf.getvalue()
 
 
-CALL_RESULT = {"TRANSFERRED": "Connected to counselor", "TRANSFER_FAILED": "Parent answered, counselor not reached",
+CALL_RESULT = {"TRANSFERRED": "Connected to counselor", "TRANSFER_FAILED": "Parent answered, no counselor was free",
                "ANSWERED": "Parent answered", "NO_ANSWER": "No answer", "BUSY": "Busy", "FAILED": "Failed to connect"}
 
 

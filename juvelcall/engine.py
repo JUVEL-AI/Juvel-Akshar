@@ -429,7 +429,7 @@ class Engine:
                                    last_outcome="TRANSFER_FAILED", next_attempt_at=None)
             counselors = self.cfg.campuses[lead["campus"]]["counselors"]
             self._alert(now, "transfer_failed", lead["id"],
-                        f"CALL BACK NEEDED: parent answered but no counselor reached ({lead['campus']})",
+                        f"CALL BACK NEEDED: parent answered, no counselor was free ({lead['campus']})",
                         self._lead_summary(lead) + "\nParent heard the fallback message and expects a call back. "
                         "Please call this parent as soon as possible.",
                         to=self.cfg.notifications.get("admin_emails", []))
