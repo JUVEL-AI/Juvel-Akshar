@@ -538,6 +538,7 @@ class Engine:
 
     def recall(self, ids: list, now: datetime, who: str = "", campus: str = "") -> dict:
         """Counselor or admin: call these parents back, one at a time. The next call starts only when the previous one has ended."""
+        ops.apply_overrides(self)                       # a fresh serverless instance must use the saved Vapi numbers, not config.yaml
         if self.control_state() != "running":
             return {"queued": 0, "waiting": len(self._recall_queue()), "error": "Calling is paused or stopped. Press Start first"}
         q = self._recall_queue()
@@ -611,6 +612,7 @@ class Engine:
                          campus: str, counselor_phone: str, who: str = "") -> tuple[int | None, str]:
         """A sandbox enquiry: rings parent_phone (the tester's own phone) and transfers to counselor_phone (a second phone
         of the tester). Never rings real parents or counselors, never emails the school, never shows in reports."""
+        ops.apply_overrides(self)
         p, c = clean_phone(parent_phone), clean_phone(counselor_phone)
         if not p:
             return None, "The 'parent' phone is not a valid number"

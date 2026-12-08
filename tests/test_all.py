@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+import json
 import pytest
 from fastapi.testclient import TestClient
 
@@ -705,6 +706,17 @@ def test_parent_hangs_up_during_transfer_is_a_callback_not_a_failure():
         "type": "end-of-call-report", "endedReason": "customer-ended-call-during-transfer", "call": {"id": "x", "metadata": {"call_ref": ref}}}})
     assert r.json()["mapped"] == "TRANSFER_FAILED"
     assert s.one("SELECT status FROM leads")["status"] == Status.ANSWERED_NOT_TRANSFERRED.value
+
+
+def test_recall_uses_saved_vapi_numbers_on_a_fresh_instance():
+    from juvelcall import ops
+    e, s, d, n = mk()
+    s.kv_set("integrations", json.dumps({"vapi_api_key": "k", "vapi_phone_id_ecr": "ecr-id", "vapi_phone_id_t_nagar": "tng-id"}))
+    e.ingest([lead()], MON_10AM)
+    e.store.x("UPDATE leads SET status='ANSWERED_NOT_TRANSFERRED'")
+    e.cfg.dialer.setdefault("vapi", {}).pop("phone_number_ids", None)   # as if this instance had never read the saved settings
+    e.recall([s.one("SELECT id FROM leads")["id"]], MON_10AM, "t")
+    assert e.cfg.dialer["vapi"].get("phone_number_ids", {}).get("ecr") == "ecr-id"
 
 
 def test_call_records_saved_and_shown():
