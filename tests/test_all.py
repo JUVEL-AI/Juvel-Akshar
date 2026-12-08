@@ -696,6 +696,17 @@ def test_vapi_forwarding_failure_is_not_a_transfer():
     assert r.json()["mapped"] == "TRANSFER_FAILED"
 
 
+def test_parent_hangs_up_during_transfer_is_a_callback_not_a_failure():
+    e, s, d, n = mk()
+    client = TestClient(create_app(e, clock=lambda: MON_10AM))
+    e.ingest([lead()], MON_10AM); e.tick(MON_10AM)
+    ref = d.calls[0].call_ref
+    r = client.post("/webhooks/vapi", headers={"x-vapi-secret": "vapi-test"}, json={"message": {
+        "type": "end-of-call-report", "endedReason": "customer-ended-call-during-transfer", "call": {"id": "x", "metadata": {"call_ref": ref}}}})
+    assert r.json()["mapped"] == "TRANSFER_FAILED"
+    assert s.one("SELECT status FROM leads")["status"] == Status.ANSWERED_NOT_TRANSFERRED.value
+
+
 def test_call_records_saved_and_shown():
     e, s, d, n = mk()
     client = TestClient(create_app(e, clock=lambda: MON_10AM))

@@ -136,7 +136,7 @@ def create_app(engine: Engine, clock=now_utc, run_loop: bool = False, loop_secon
         if kind is None:
             # parent answered but we never saw a forward = treat as needs-callback; hard errors = FAILED
             answered = not reason.startswith(("twilio-failed", "pipeline-error", "call.start.error", "phone-call-provider"))
-            kind = EventKind.TRANSFER_FAILED if (answered and reason.endswith("ended-call")) else EventKind.FAILED
+            kind = EventKind.TRANSFER_FAILED if (answered and (reason.endswith("ended-call") or "during-transfer" in reason)) else EventKind.FAILED
         art = msg.get("artifact") or {}
         try:                                         # keep recording, transcript and summary with the call, never block the result
             dur = msg.get("durationSeconds")
