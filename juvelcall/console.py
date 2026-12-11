@@ -73,10 +73,12 @@ def live_cards(engine, now: datetime, labels: dict | None = None) -> list:
         if r["campus"] in seen:
             continue
         seen.add(r["campus"])                             # only the latest call of each campus can be on a card
+        if r["outcome"] or r["status"] in ("RESOLVED", "DO_NOT_CALL"):
+            continue                                      # the counselor has saved the result or marked it done: the card clears
         started, ended = parse(r["c_start"]), parse(r["c_end"])
         if not r["c_outcome"]:
             phase, age = "calling", now - started
-            if age > timedelta(minutes=10):               # a call that never reported back does not show forever
+            if age > timedelta(minutes=5):                # a call that never reported back does not show forever
                 continue
         elif r["c_outcome"] == "TRANSFERRED":
             phase = "connected"

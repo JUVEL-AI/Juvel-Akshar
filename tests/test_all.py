@@ -1392,6 +1392,20 @@ def test_live_cards_feed_matches_the_dashboard_card():
     assert len(console.live_cards(e, MON_10AM + timedelta(seconds=5))) == 2             # one card per campus
 
 
+def test_calling_card_clears_once_the_counselor_saves_the_result_or_marks_done():
+    from juvelcall import console
+    e, s, d, n = mk()
+    e.ingest([lead("lc1", phone="9876510001", campus="tng")], MON_10AM)
+    e.tick(MON_10AM)
+    lid = s.one("SELECT id FROM leads")["id"]
+    connect_call(s, lid)
+    s.x("UPDATE leads SET status='TRANSFERRED'")
+    soon = MON_10AM + timedelta(seconds=30)
+    assert len(console.live_cards(e, soon)) == 1
+    assert e.set_outcome(lid, soon, "needs_time", "viji") is None
+    assert console.live_cards(e, soon) == []
+
+
 def test_parents_applying_for_an_earlier_year_are_not_called(monkeypatch):
     from juvelcall import sheets_admin
     assert [sheets_admin.year_start(x) for x in ("2027-2028", "2027-28", "2027 - 2028", "2027", "", "abc")] == [2027, 2027, 2027, 2027, None, None]
