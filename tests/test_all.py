@@ -1437,6 +1437,15 @@ def test_parents_with_a_remark_in_the_priority_column_are_called_first(monkeypat
     assert s.one("SELECT l.name FROM calls c JOIN leads l ON l.id=c.lead_id ORDER BY c.started_at LIMIT 1")["name"] == "Marked"
 
 
+def test_marked_only_can_be_set_for_one_campus_while_the_other_calls_normally():
+    e, s, d, n = mk()
+    e.ingest([lead("a1", phone="9876540001", at=MON_10AM, campus="tng"), lead("a2", phone="9876540002", at=MON_10AM, campus="ecr_campus")], MON_10AM)
+    s.kv_set("only_priority_ecr", "1")                      # ECR: marked parents only (none marked) - T Nagar still calls its normal queue
+    e.tick(MON_10AM)
+    names = {r["campus"] for r in s.q("SELECT l.campus FROM calls c JOIN leads l ON l.id=c.lead_id")}
+    assert names == {"t_nagar"}
+
+
 def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     from juvelcall import sheets_admin
     e, s, d, n = mk()
