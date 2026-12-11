@@ -1490,6 +1490,13 @@ def test_counselor_can_add_notes_after_calling_a_parent_back_and_marking_done():
     assert e.set_outcome(l2, MON_10AM, "not_interested", "viji") is None
 
 
+def test_a_phone_cell_with_two_numbers_uses_the_first_valid_one():
+    from juvelcall.normalize import clean_phone
+    assert clean_phone("9944396460 / 7708444631") == "+919944396460"
+    assert clean_phone("12345, 7708444631") == "+917708444631"
+    assert clean_phone("98765 43210") == "+919876543210" and clean_phone("p:+91 98765 43210") == "+919876543210"
+
+
 def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     from juvelcall import sheets_admin
     e, s, d, n = mk()

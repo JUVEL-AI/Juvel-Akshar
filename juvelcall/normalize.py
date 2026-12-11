@@ -15,8 +15,16 @@ _ORD = {1: "1st", 2: "2nd", 3: "3rd"}
 
 
 def clean_phone(raw: str, default_region: str = "IN") -> str | None:
-    """Return E.164 or None. Handles 'p:+91…', spaces, dashes, missing country code."""
+    """Return E.164 or None. Handles 'p:+91…', spaces, dashes, missing country code.
+    A cell with two numbers ('9944396460 / 7708444631', 'a, b', 'a & b') gives the first one that is valid."""
     if not raw:
+        return None
+    parts = [x for x in re.split(r"\s*(?:/|,|;|&|\||\band\b|\bor\b)\s*", str(raw)) if len(re.sub(r"\D", "", x)) >= 8]
+    if parts and parts != [str(raw)]:
+        for x in parts:
+            got = clean_phone(x, default_region)
+            if got:
+                return got
         return None
     s = str(raw).strip()
     s = re.sub(r"^[a-zA-Z]+:\s*", "", s)          # 'p:+91…'
