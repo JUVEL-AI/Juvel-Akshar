@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -158,7 +159,13 @@ def create_app(engine: Engine, clock=now_utc, run_loop: bool = False, loop_secon
         """Heartbeat. Called every minute by Supabase pg_cron (or any scheduler)."""
         auth(x_webhook_secret)
         out: dict = {}
-        out["placed"] = engine.tick(clock(), limit=10)      # calls first: a slow sheet read must never hold up a call
+        tick_err = ""
+        try:
+            out["placed"] = engine.tick(clock(), limit=10)      # calls first: a slow sheet read must never hold up a call
+        except Exception as e:                                   # remembered so the Check page can say what stopped calling
+            tick_err = f"{type(e).__name__}: {str(e)[:150]}"
+            out["placed"] = []
+            out["tick_error"] = tick_err
         every = sheet_cfg.get("poll_seconds", 60)
         if sheets_admin.configured(engine):
             last = engine.store.kv_get("sheet_polled_at")
@@ -173,6 +180,10 @@ def create_app(engine: Engine, clock=now_utc, run_loop: bool = False, loop_secon
             out.update(ops.periodic(engine, clock()))
         except Exception as e:
             out["periodic_error"] = str(e)[:200]
+        try:
+            engine.store.kv_set("last_tick", json.dumps({"at": iso(clock()), "placed": len(out.get("placed") or []), "error": tick_err or out.get("sheet_error", "")}))
+        except Exception:
+            pass
         return out
 
     _console_cache: dict = {}
@@ -250,6 +261,12 @@ def create_app(engine: Engine, clock=now_utc, run_loop: bool = False, loop_secon
         auth(x_webhook_secret)
         ops.apply_overrides(engine)
         return ops.test_vapi(engine)
+
+    @app.get("/api/diagnose")
+    def api_diagnose(x_webhook_secret: str | None = Header(default=None)):
+        auth(x_webhook_secret)
+        from . import diagnose
+        return diagnose.check(engine, clock())
 
     @app.get("/api/audit")
     def api_audit(limit: int = 40, x_webhook_secret: str | None = Header(default=None)):

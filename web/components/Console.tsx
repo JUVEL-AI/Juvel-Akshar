@@ -221,6 +221,7 @@ export default function Console({ data, demo, error, pinRequired = false, role =
           {demo && <span className="chip warn">Sample data for preview</span>}
           {error && <span className="chip bad" title={error}>Backend not reachable ({error.replace(/^Error: /, "").slice(0, 70)})</span>}
           <span className="chip"><span className="dot" />{data.hours_label ?? "Mon–Fri 8:30–2:30 · Sat 9:00–2:00"}</span>
+          <Link href="/check" className="chip" style={{ textDecoration: "none", color: "inherit" }}>🩺 Check calling</Link>
           {admin && <Link href="/settings" className="chip" style={{ textDecoration: "none", color: "inherit" }}>⚙ Settings</Link>}
           {admin && <Link href="/sources" className="chip" style={{ textDecoration: "none", color: "inherit" }}>📄 Lead sheets</Link>}
           {superAdmin && <Link href="/test" className="chip" style={{ textDecoration: "none", color: "inherit" }}>🧪 Test lab</Link>}

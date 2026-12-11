@@ -1446,6 +1446,20 @@ def test_marked_only_can_be_set_for_one_campus_while_the_other_calls_normally():
     assert names == {"t_nagar"}
 
 
+def test_check_page_says_why_nothing_is_calling():
+    from juvelcall import diagnose
+    e, s, d, n = mk()
+    e.ingest([lead("c1", phone="9876530001", at=MON_10AM, campus="tng")], MON_10AM)
+    r = diagnose.check(e, MON_10AM)
+    tn = next(c for c in r["campuses"] if c["key"] == "t_nagar")
+    assert tn["queued"] == 1 and tn["due_now"] == 1 and tn["can_call_now"] is True
+    e.set_campus_control("t_nagar", "pause", MON_10AM, "t")
+    tn = next(c for c in diagnose.check(e, MON_10AM)["campuses"] if c["key"] == "t_nagar")
+    assert tn["can_call_now"] is False and any("Paused" in w for w in tn["why"])
+    sat_night = MON_10AM.replace(hour=22)
+    assert diagnose.check(e, sat_night)["in_hours"] is False
+
+
 def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     from juvelcall import sheets_admin
     e, s, d, n = mk()
