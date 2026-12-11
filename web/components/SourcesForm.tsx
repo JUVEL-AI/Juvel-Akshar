@@ -29,7 +29,7 @@ export default function SourcesForm({ initial }: { initial: SourcesData | null }
   const save = async () => {
     setBusy(true); setMsg(null);
     const res = await fetch("/api/sources", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-      sheets: rows.map((r) => ({ id: r.id, label: r.label, spreadsheet: r.spreadsheet, worksheet: r.worksheet, columns: r.columns, enabled: r.enabled, start_from: r.start_from ?? "", backfill_from: r.backfill_from ?? "", backfill_to: r.backfill_to ?? "", skip_columns: r.skip_columns_txt ?? "", skip_words: r.skip_words_txt ?? "", year_column: r.year_column ?? "", allowed_year: r.allowed_year ?? "" })), default_campus: dc, date_order: order }) });
+      sheets: rows.map((r) => ({ id: r.id, label: r.label, spreadsheet: r.spreadsheet, worksheet: r.worksheet, columns: r.columns, enabled: r.enabled, start_from: r.start_from ?? "", backfill_from: r.backfill_from ?? "", backfill_to: r.backfill_to ?? "", skip_columns: r.skip_columns_txt ?? "", skip_words: r.skip_words_txt ?? "", year_column: r.year_column ?? "", allowed_year: r.allowed_year ?? "", priority_column: r.priority_column ?? "" })), default_campus: dc, date_order: order }) });
     const j = await res.json().catch(() => ({}));
     if (res.ok) { setD(j.view); setMsg({ ok: true, text: "Saved. A sheet added now is read once to note who is already in it. Only enquiries that arrive after that are called." }); }
     else setMsg({ ok: false, text: j.error || "Could not save" });
@@ -77,6 +77,11 @@ export default function SourcesForm({ initial }: { initial: SourcesData | null }
               <input value={r.allowed_year ?? ""} placeholder="2027-2028" onChange={(e) => upd(i, { allowed_year: e.target.value })} /></label>
           </div>
           <p className="sub" style={{ margin: "0 0 6px" }}>Parents applying for an earlier year are closed and not called. A blank year is still called. Leave empty if the sheet has no year column.</p>
+          <div className="set-row">
+            <label className="set-col" style={{ flex: 1 }}>Priority column (called first)
+              <input value={r.priority_column ?? ""} placeholder="Remark" onChange={(e) => upd(i, { priority_column: e.target.value })} /></label>
+          </div>
+          <p className="sub" style={{ margin: "0 0 6px" }}>A parent with anything written in this column is called before every other parent, then the rest follow in the usual order. A remark that says “not interested”, “admitted”, “wrong number”, “do not call” and so on is closed, never called. Leave empty to turn this off.</p>
           <p className="sub" style={{ margin: "0 0 6px" }}>Leave the columns empty to turn this off. When a remark in the sheet matches, that parent is closed as “already worked on by the school” and is not called, even if the remark is added later.</p>
           <div className="set-row">
             <label className="set-col" style={{ flex: 2 }}>Google Sheet link

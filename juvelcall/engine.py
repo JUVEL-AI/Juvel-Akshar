@@ -258,9 +258,9 @@ class Engine:
                 continue                                  # a paused campus (or one with nobody on duty) must not crowd out the others
             rows += self.store.q(
                 "SELECT * FROM leads WHERE source<>'test' AND campus=? AND status IN (?,?) AND next_attempt_at<=? "
-                "ORDER BY CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC LIMIT ?",
+                "ORDER BY COALESCE(priority,0) DESC, CASE WHEN attempts=0 AND allow_old=0 THEN 0 WHEN attempts=0 THEN 1 ELSE 2 END, next_attempt_at, id DESC LIMIT ?",
                 (camp, Status.QUEUED.value, Status.RETRY.value, iso(now), limit))
-        rows.sort(key=lambda r: (0 if (r["attempts"] == 0 and not r["allow_old"]) else 1 if r["attempts"] == 0 else 2, r["next_attempt_at"] or "", -r["id"]))
+        rows.sort(key=lambda r: (0 if r["priority"] else 1, 0 if (r["attempts"] == 0 and not r["allow_old"]) else 1 if r["attempts"] == 0 else 2, r["next_attempt_at"] or "", -r["id"]))
         pace = int(self.c.get("backfill_per_minute", 3) or 3)       # older enquiries (start-date catch-up) go out a few a minute
         caught_up = self.store.one(                       # older-enquiry calls already placed in the last 60 s (every webhook also runs a tick)
             "SELECT COUNT(*) n FROM calls c JOIN leads l ON l.id=c.lead_id WHERE l.allow_old=1 AND c.started_at>?",
@@ -271,7 +271,7 @@ class Engine:
         holds = self._campus_holds(now)
         for r in rows:
             made = parse(r["created_at"])
-            if r["allow_old"] and caught_up >= pace:
+            if r["allow_old"] and not r["priority"] and caught_up >= pace:
                 continue
             if holds.get(r["campus"]) and now < holds[r["campus"]] and self.store.kv_get(f"force_{r['id']}") is None:
                 continue                 # the counselor is resting, or the last call on this campus has only just ended
@@ -700,6 +700,18 @@ class Engine:
                                        note=f"{why}: {flags[r['key']]}"[:300])
                 done += 1
         return done
+
+    def apply_priority(self, source: str, keys: set) -> int:
+        """Parents with a remark in the sheet's priority column are called before every other waiting parent.
+        Only parents still waiting are touched; a remark removed later puts the parent back in the normal order."""
+        waiting = (Status.QUEUED.value, Status.RETRY.value)
+        n = 0
+        for r in self.store.q("SELECT id, key, priority FROM leads WHERE source=? AND status IN (?,?)", (source, *waiting)):
+            want = 1 if r["key"] in keys else 0
+            if int(r["priority"] or 0) != want:
+                self.store.x("UPDATE leads SET priority=? WHERE id=?", (want, r["id"]))
+            n += want
+        return n
 
     PARKED_NOTES = ("calling was stopped%", "arrived while calling was stopped%")
 

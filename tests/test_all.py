@@ -1412,6 +1412,26 @@ def test_parents_applying_for_an_earlier_year_are_not_called(monkeypatch):
     assert st["Dup"]["status"] == "RESOLVED"
 
 
+def test_parents_with_a_remark_in_the_priority_column_are_called_first(monkeypatch):
+    from juvelcall import sheets_admin
+    e, s, d, n = mk()
+    rows = [{"d": "2026-10-19 09:00:00", "n": "Plain", "p": "9876570001", "c": "T.Nagar", "Remark": ""},
+            {"d": "2026-10-19 09:01:00", "n": "Marked", "p": "9876570002", "c": "T.Nagar", "Remark": "Attended POH"},
+            {"d": "2026-10-19 09:02:00", "n": "Newest", "p": "9876570003", "c": "T.Nagar", "Remark": ""},
+            {"d": "2026-10-19 09:03:00", "n": "Declined", "p": "9876570004", "c": "T.Nagar", "Remark": "Not interested"}]
+    cols = {"created_at": "d", "name": "n", "phone": "p", "campus": "c"}
+    sheet = {"id": "pr1", "label": "T", "spreadsheet_id": "s", "worksheet": "w", "columns": cols, "priority_column": "remark", "start_from": "2026-10-01"}
+    monkeypatch.setattr(sheets_admin, "configured", lambda eng: [sheet])
+    monkeypatch.setattr(sheets_admin, "google_json", lambda eng: "{}")
+    monkeypatch.setattr(sheets_admin, "read_rows", lambda *a: rows)
+    sheets_admin.poll_all(e, MON_10AM)
+    st = {r["name"]: r for r in s.q("SELECT name,status,priority FROM leads")}
+    assert st["Marked"]["priority"] == 1 and st["Plain"]["priority"] == 0
+    assert st["Declined"]["status"] == "RESOLVED"
+    e.tick(MON_10AM)
+    assert s.one("SELECT l.name FROM calls c JOIN leads l ON l.id=c.lead_id ORDER BY c.started_at LIMIT 1")["name"] == "Marked"
+
+
 def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     from juvelcall import sheets_admin
     e, s, d, n = mk()

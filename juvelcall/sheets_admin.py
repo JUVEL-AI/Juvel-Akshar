@@ -42,6 +42,14 @@ def _skip_reason(row: dict, cols: list[str], words: list[str]) -> str:
     return ""
 
 
+def _cell(row: dict, col: str) -> str:
+    want = re.sub(r"\s+", " ", col).strip().lower()
+    for h, v in row.items():
+        if re.sub(r"\s+", " ", str(h)).strip().lower() == want:
+            return str(v or "").strip()
+    return ""
+
+
 def year_start(v) -> int | None:
     """First year of an academic year as written in a sheet: '2027-2028', '2027-28', '2027 - 2028', '2027' all give 2027."""
     m = re.search(r"(?<!\d)(20\d{2})(?!\d)", str(v or ""))
@@ -248,10 +256,11 @@ def validate(engine, payload: dict) -> dict:
             raise ValueError(f"{label}: fill both the academic-year column and the year to call (for example 2027-2028), or neither")
         if ay and year_start(ay) is None:
             raise ValueError(f"{label}: the academic year must look like 2027-2028")
+        pc = str(s.get("priority_column") or "").strip()[:60]
         out["sheets"].append({"id": str(s.get("id") or sid[:8] + str(i)), "label": label, "spreadsheet_id": sid,
                               "worksheet": ws, "columns": cols, "enabled": bool(s.get("enabled", True)), "start_from": sf,
                               "backfill_from": bf, "backfill_to": bt, "skip_columns": sk_cols, "skip_words": sk_words,
-                              "year_column": yc, "allowed_year": ay})
+                              "year_column": yc, "allowed_year": ay, "priority_column": pc})
     dc = str(payload.get("default_campus", "") or "").strip()
     if dc and dc not in engine._base["campuses"]:
         raise ValueError("Unknown default campus")
@@ -330,6 +339,8 @@ def poll_all(engine, now: datetime, budget: float = 35.0) -> dict:
         flags: dict = {}                                  # parents the school already worked on (their remarks say so): never called
         sk_cols = s.get("skip_columns") or []
         sk_words = [w.lower() for w in (s.get("skip_words") or DEFAULT_SKIP_WORDS)]
+        pc = str(s.get("priority_column") or "").strip()
+        pkeys: set = set()                                # parents with a remark in the priority column: called before everyone else
         for i, row in enumerate(rows, start=2):
             try:
                 lead = lead_from_row(row, s["columns"], engine.cfg.tz, "sheet_" + s["id"], f"row {i}",
@@ -345,11 +356,17 @@ def poll_all(engine, now: datetime, budget: float = 35.0) -> dict:
                 why = _skip_reason(row, sk_cols, sk_words)
                 if why:
                     flags[lead.key] = why
+            if pc:
+                why = _skip_reason(row, [pc], sk_words)       # a remark like "Not interested" or "Do not call" is never called
+                if why:
+                    flags.setdefault(lead.key, why)
+                elif _cell(row, pc):
+                    pkeys.add(lead.key)
         first = not engine.store.kv_get(key)
         sf = str(s.get("start_from") or "").strip()
         bf, bt = str(s.get("backfill_from") or ""), str(s.get("backfill_to") or "")
         import hashlib                                   # nothing new in the sheet and nothing changed in its settings: skip the database work
-        fp = hashlib.sha1(json.dumps([len(leads), [x.key for x in leads[-3:]], sf, bf, bt, s["columns"], sorted(flags.items()), sk_cols, sk_words, sorted(yflags.items()), yc, ay], sort_keys=True,
+        fp = hashlib.sha1(json.dumps([len(leads), [x.key for x in leads[-3:]], sf, bf, bt, s["columns"], sorted(flags.items()), sk_cols, sk_words, sorted(yflags.items()), yc, ay, pc, sorted(pkeys)], sort_keys=True,
                                      default=str).encode()).hexdigest()
         if (not first and leads and engine.store.kv_get("sheet_fp_" + s["id"]) == fp
                 and (not (bf and bt) or engine.store.kv_get("sheet_backfill_" + s["id"]) == f"{bf}|{bt}")):
@@ -376,6 +393,8 @@ def poll_all(engine, now: datetime, budget: float = 35.0) -> dict:
                                                   deadline=t0 + budget)
             if not res["backfill"].get("partial"):          # a big range is finished over several minutes, never in one long request
                 engine.store.kv_set("sheet_backfill_" + s["id"], f"{bf}|{bt}")
+        if pc:
+            res["priority"] = engine.apply_priority("sheet_" + s["id"], pkeys)
         if first:
             engine.store.kv_set(key, iso(now))
             res["baseline"] = since is None
