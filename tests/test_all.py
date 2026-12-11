@@ -1418,17 +1418,22 @@ def test_parents_with_a_remark_in_the_priority_column_are_called_first(monkeypat
     rows = [{"d": "2026-10-19 09:00:00", "n": "Plain", "p": "9876570001", "c": "T.Nagar", "Remark": ""},
             {"d": "2026-10-19 09:01:00", "n": "Marked", "p": "9876570002", "c": "T.Nagar", "Remark": "Attended POH"},
             {"d": "2026-10-19 09:02:00", "n": "Newest", "p": "9876570003", "c": "T.Nagar", "Remark": ""},
-            {"d": "2026-10-19 09:03:00", "n": "Declined", "p": "9876570004", "c": "T.Nagar", "Remark": "Not interested"}]
+            {"d": "2026-10-19 09:03:00", "n": "Declined", "p": "9876570004", "c": "T.Nagar", "Remark": "Not interested"},
+            {"d": "2026-10-19 09:04:00", "n": "OtherNote", "p": "9876570005", "c": "T.Nagar", "Remark": "Call after 5pm"}]
     cols = {"created_at": "d", "name": "n", "phone": "p", "campus": "c"}
-    sheet = {"id": "pr1", "label": "T", "spreadsheet_id": "s", "worksheet": "w", "columns": cols, "priority_column": "remark", "start_from": "2026-10-01"}
+    sheet = {"id": "pr1", "label": "T", "spreadsheet_id": "s", "worksheet": "w", "columns": cols, "priority_column": "remark", "priority_words": ["poh"], "start_from": "2026-10-01"}
     monkeypatch.setattr(sheets_admin, "configured", lambda eng: [sheet])
     monkeypatch.setattr(sheets_admin, "google_json", lambda eng: "{}")
     monkeypatch.setattr(sheets_admin, "read_rows", lambda *a: rows)
     sheets_admin.poll_all(e, MON_10AM)
     st = {r["name"]: r for r in s.q("SELECT name,status,priority FROM leads")}
-    assert st["Marked"]["priority"] == 1 and st["Plain"]["priority"] == 0
+    assert st["Marked"]["priority"] == 1 and st["Plain"]["priority"] == 0 and st["Othernote"]["priority"] == 0
     assert st["Declined"]["status"] == "RESOLVED"
-    e.tick(MON_10AM)
+    s.kv_set("only_priority", "1")                      # school: call only the marked parents
+    placed = e.tick(MON_10AM)
+    assert [p.lead_name if hasattr(p, "lead_name") else None for p in placed] != [] or s.one("SELECT COUNT(*) n FROM calls")["n"] == 1
+    assert s.one("SELECT l.name FROM calls c JOIN leads l ON l.id=c.lead_id")["name"] == "Marked"
+    s.kv_set("only_priority", "0")
     assert s.one("SELECT l.name FROM calls c JOIN leads l ON l.id=c.lead_id ORDER BY c.started_at LIMIT 1")["name"] == "Marked"
 
 

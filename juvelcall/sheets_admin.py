@@ -257,10 +257,11 @@ def validate(engine, payload: dict) -> dict:
         if ay and year_start(ay) is None:
             raise ValueError(f"{label}: the academic year must look like 2027-2028")
         pc = str(s.get("priority_column") or "").strip()[:60]
+        pw = _as_list(s.get("priority_words"), 10, 40)
         out["sheets"].append({"id": str(s.get("id") or sid[:8] + str(i)), "label": label, "spreadsheet_id": sid,
                               "worksheet": ws, "columns": cols, "enabled": bool(s.get("enabled", True)), "start_from": sf,
                               "backfill_from": bf, "backfill_to": bt, "skip_columns": sk_cols, "skip_words": sk_words,
-                              "year_column": yc, "allowed_year": ay, "priority_column": pc})
+                              "year_column": yc, "allowed_year": ay, "priority_column": pc, "priority_words": pw})
     dc = str(payload.get("default_campus", "") or "").strip()
     if dc and dc not in engine._base["campuses"]:
         raise ValueError("Unknown default campus")
@@ -340,6 +341,7 @@ def poll_all(engine, now: datetime, budget: float = 35.0) -> dict:
         sk_cols = s.get("skip_columns") or []
         sk_words = [w.lower() for w in (s.get("skip_words") or DEFAULT_SKIP_WORDS)]
         pc = str(s.get("priority_column") or "").strip()
+        pw = [w.lower() for w in (s.get("priority_words") or [])]
         pkeys: set = set()                                # parents with a remark in the priority column: called before everyone else
         for i, row in enumerate(rows, start=2):
             try:
@@ -360,7 +362,7 @@ def poll_all(engine, now: datetime, budget: float = 35.0) -> dict:
                 why = _skip_reason(row, [pc], sk_words)       # a remark like "Not interested" or "Do not call" is never called
                 if why:
                     flags.setdefault(lead.key, why)
-                elif _cell(row, pc):
+                elif _cell(row, pc) and (not pw or any(w in _cell(row, pc).lower() for w in pw)):
                     pkeys.add(lead.key)
         first = not engine.store.kv_get(key)
         sf = str(s.get("start_from") or "").strip()

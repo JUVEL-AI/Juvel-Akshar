@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { SourcesData, SheetCfg } from "@/lib/backend";
 
 type Preview = { title: string; tabs: string[]; worksheet: string; headers: string[]; row_count: number; sample: Record<string, string>[]; suggested: Record<string, string> };
-type Row = SheetCfg & { skip_columns_txt?: string; skip_words_txt?: string; spreadsheet: string; preview?: Preview; busy?: boolean; err?: string };
+type Row = SheetCfg & { priority_words_txt?: string; skip_columns_txt?: string; skip_words_txt?: string; spreadsheet: string; preview?: Preview; busy?: boolean; err?: string };
 
 const blank = (n: number): Row => ({ id: "", label: `Sheet ${n}`, spreadsheet_id: "", spreadsheet: "", worksheet: "", enabled: true, columns: {}, start_from: "", backfill_from: "", backfill_to: "" });
 
 export default function SourcesForm({ initial }: { initial: SourcesData | null }) {
   const [d, setD] = useState<SourcesData | null>(initial);
-  const [rows, setRows] = useState<Row[]>(() => (initial?.sheets ?? []).map((s) => ({ ...s, spreadsheet: s.spreadsheet_id, skip_columns_txt: (s.skip_columns ?? []).join(", "), skip_words_txt: (s.skip_words ?? []).join(", ") })));
+  const [rows, setRows] = useState<Row[]>(() => (initial?.sheets ?? []).map((s) => ({ ...s, spreadsheet: s.spreadsheet_id, skip_columns_txt: (s.skip_columns ?? []).join(", "), skip_words_txt: (s.skip_words ?? []).join(", "), priority_words_txt: (s.priority_words ?? []).join(", ") })));
   const [dc, setDc] = useState(initial?.default_campus ?? "");
   const [order, setOrder] = useState(initial?.date_order ?? "mdy");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,7 +29,7 @@ export default function SourcesForm({ initial }: { initial: SourcesData | null }
   const save = async () => {
     setBusy(true); setMsg(null);
     const res = await fetch("/api/sources", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-      sheets: rows.map((r) => ({ id: r.id, label: r.label, spreadsheet: r.spreadsheet, worksheet: r.worksheet, columns: r.columns, enabled: r.enabled, start_from: r.start_from ?? "", backfill_from: r.backfill_from ?? "", backfill_to: r.backfill_to ?? "", skip_columns: r.skip_columns_txt ?? "", skip_words: r.skip_words_txt ?? "", year_column: r.year_column ?? "", allowed_year: r.allowed_year ?? "", priority_column: r.priority_column ?? "" })), default_campus: dc, date_order: order }) });
+      sheets: rows.map((r) => ({ id: r.id, label: r.label, spreadsheet: r.spreadsheet, worksheet: r.worksheet, columns: r.columns, enabled: r.enabled, start_from: r.start_from ?? "", backfill_from: r.backfill_from ?? "", backfill_to: r.backfill_to ?? "", skip_columns: r.skip_columns_txt ?? "", skip_words: r.skip_words_txt ?? "", year_column: r.year_column ?? "", allowed_year: r.allowed_year ?? "", priority_column: r.priority_column ?? "", priority_words: r.priority_words_txt ?? "" })), default_campus: dc, date_order: order }) });
     const j = await res.json().catch(() => ({}));
     if (res.ok) { setD(j.view); setMsg({ ok: true, text: "Saved. A sheet added now is read once to note who is already in it. Only enquiries that arrive after that are called." }); }
     else setMsg({ ok: false, text: j.error || "Could not save" });
@@ -80,6 +80,8 @@ export default function SourcesForm({ initial }: { initial: SourcesData | null }
           <div className="set-row">
             <label className="set-col" style={{ flex: 1 }}>Priority column (called first)
               <input value={r.priority_column ?? ""} placeholder="Remark" onChange={(e) => upd(i, { priority_column: e.target.value })} /></label>
+            <label className="set-col" style={{ flex: 1 }}>…only when it says (optional)
+              <input value={r.priority_words_txt ?? ""} placeholder="poh  (blank = any remark)" onChange={(e) => upd(i, { priority_words_txt: e.target.value })} /></label>
           </div>
           <p className="sub" style={{ margin: "0 0 6px" }}>A parent with anything written in this column is called before every other parent, then the rest follow in the usual order. A remark that says “not interested”, “admitted”, “wrong number”, “do not call” and so on is closed, never called. Leave empty to turn this off.</p>
           <p className="sub" style={{ margin: "0 0 6px" }}>Leave the columns empty to turn this off. When a remark in the sheet matches, that parent is closed as “already worked on by the school” and is not called, even if the remark is added later.</p>

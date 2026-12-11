@@ -134,6 +134,7 @@ sources:
       year_column: "Applying-for-Academic-Year"     # only parents applying for this academic year (or later) are called
       allowed_year: "2027-2028"
       priority_column: "Remark"            # column Z: parents with a remark here are called first
+      priority_words: ["poh"]              # only remarks that mention POH
       columns: {created_at: "date", name: "fname", student_name: "namechild", phone: "fcontactno", campus: "preferred-campus", grade: "admission-sought", email: "femail"}
     - label: "Website form, new (SM Lead tab, stopped June 2026)"
       spreadsheet_id: "1hqnfahxY-agKd8NiJ4l3lpz8Q4W3DzRjUYQdhJO0iLY"
