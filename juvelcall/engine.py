@@ -756,6 +756,15 @@ class Engine:
             return "Other: " + (m.group(1) if m else (note or ""))
         return cls.OUTCOMES.get(outcome or "", "")
 
+    def can_record_outcome(self, lead_id: int, status: str) -> bool:
+        """An outcome can be saved once the parent has really spoken to someone: connected by the bot, answered the bot and is
+        waiting for a call back, or a counselor has called back and pressed Mark done."""
+        if status in (Status.TRANSFERRED.value, Status.ANSWERED_NOT_TRANSFERRED.value):
+            return True
+        if self.store.one("SELECT 1 x FROM calls WHERE lead_id=? AND outcome IN (?,?) LIMIT 1", (lead_id, "TRANSFERRED", "TRANSFER_FAILED")):
+            return True
+        return bool(self.store.one("SELECT 1 x FROM audit WHERE action=? AND detail=? LIMIT 1", ("mark_done", f"lead {lead_id}")))
+
     def set_outcome(self, lead_id: int, now: datetime, outcome: str, who: str = "", dnd: bool = False, text: str = "") -> str | None:
         """A counselor records how the conversation ended. Calling stops for this enquiry. With 'dnd' ticked the parent asked
         not to be called again: the number also goes on the do-not-call list. Returns an error message, or None when saved."""
@@ -773,9 +782,8 @@ class Engine:
             return "No such enquiry"
         if r["status"] == Status.CALLING.value:
             return "A call to this parent is in progress"
-        if r["status"] != Status.TRANSFERRED.value and not self.store.one(
-                "SELECT 1 x FROM calls WHERE lead_id=? AND outcome=? LIMIT 1", (lead_id, "TRANSFERRED")):
-            return "This parent has not been connected to a counselor yet, so no outcome can be saved"
+        if not self.can_record_outcome(lead_id, r["status"]):
+            return "This parent has not been connected or called back yet, so no outcome can be saved"
         label = f"Other: {text}" if outcome == "other" else self.OUTCOMES[outcome]
         note = f"{label}{' - asked not to be disturbed' if dnd and outcome != 'dnd' else ''} (marked by {who or 'a counselor'})"
         status = Status.RESOLVED.value

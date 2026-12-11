@@ -1460,6 +1460,22 @@ def test_check_page_says_why_nothing_is_calling():
     assert diagnose.check(e, sat_night)["in_hours"] is False
 
 
+def test_counselor_can_add_notes_after_calling_a_parent_back_and_marking_done():
+    e, s, d, n = mk()
+    e.ingest([lead("cb1", phone="9876520001", at=MON_10AM, campus="tng")], MON_10AM)
+    lid = s.one("SELECT id FROM leads")["id"]
+    assert e.set_outcome(lid, MON_10AM, "needs_time", "viji")                       # never reached anyone: still locked
+    s.x("UPDATE leads SET status='ANSWERED_NOT_TRANSFERRED' WHERE id=?", (lid,))      # the parent answered the bot, nobody connected: call back needed
+    assert e.set_outcome(lid, MON_10AM, "needs_time", "viji") is None
+    e.resolve(lid, MON_10AM, "", "viji")                                              # callback done
+    assert e.set_outcome(lid, MON_10AM, "interested_next", "viji") is None            # notes can still be changed afterwards
+    assert s.one("SELECT outcome FROM leads WHERE id=?", (lid,))["outcome"] == "interested_next"
+    e.ingest([lead("cb2", phone="9876520002", at=MON_10AM, campus="tng")], MON_10AM)
+    l2 = s.one("SELECT id FROM leads WHERE phone LIKE '%9876520002'")["id"]
+    e.resolve(l2, MON_10AM, "", "viji")                                               # marked done by hand without any bot call
+    assert e.set_outcome(l2, MON_10AM, "not_interested", "viji") is None
+
+
 def test_switching_a_sheet_off_stops_calls_to_its_waiting_parents():
     from juvelcall import sheets_admin
     e, s, d, n = mk()

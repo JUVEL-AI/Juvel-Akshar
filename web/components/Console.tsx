@@ -108,6 +108,7 @@ export default function Console({ data, demo, error, pinRequired = false, role =
 
   const label = (k: string) => data.campuses[k] ?? (k ? k : "Campus unknown");
   const inCampus = useMemo(() => data.leads.filter((l) => campus === "all" || l.campus === campus), [data, campus]);
+  const canNote = (l: Lead) => !!l.can_note || l.status === "TRANSFERRED" || l.status === "ANSWERED_NOT_TRANSFERRED" || (l.calls ?? []).some((c) => c.outcome === "TRANSFERRED" || c.outcome === "TRANSFER_FAILED");   // also after a counselor's call back and Mark done
   const reached = (l: Lead) => l.status === "TRANSFERRED" || (l.calls ?? []).some((c) => c.outcome === "TRANSFERRED");   // still counted after the counselor saves an outcome
   const rows = inCampus.filter((l) => filter === "all" || (filter === "transferred" ? reached(l) : meta(l.status).group === filter));
   const per = pageSize === "all" ? Math.max(rows.length, 1) : Number(pageSize);
@@ -408,8 +409,8 @@ export default function Console({ data, demo, error, pinRequired = false, role =
                   {!demo && (
                     <fieldset style={{ border: "1px solid #2A3A4B", borderRadius: 10, padding: "8px 12px", marginTop: 12 }}>
                       <legend className="eyebrow" style={{ padding: "0 6px" }}>After speaking to the parent</legend>
-                      {!reached(sel) && <div className="sub" style={{ marginBottom: 8 }}>🔒 Locked until this parent is connected to a counselor, so a result cannot be saved on the wrong enquiry.</div>}
-                      <select aria-label="Outcome" disabled={!reached(sel)} style={{ width: "100%", padding: "8px 10px", fontSize: 15 }}
+                      {!canNote(sel) && <div className="sub" style={{ marginBottom: 8 }}>🔒 Locked until this parent has spoken to a counselor (connected by the bot, or called back and marked done), so a result cannot be saved on the wrong enquiry.</div>}
+                      <select aria-label="Outcome" disabled={!canNote(sel)} style={{ width: "100%", padding: "8px 10px", fontSize: 15 }}
                         value={pick.id === sel.id ? pick.v : (sel.outcome && OUTCOMES.some(([v]) => v === sel.outcome) ? sel.outcome : "")}
                         onChange={(e) => setPick({ id: sel.id, v: e.target.value, dnd: pick.id === sel.id ? pick.dnd : false, text: pick.id === sel.id ? pick.text : "" })}>
                         <option value="">Choose what the parent said…</option>
@@ -420,10 +421,10 @@ export default function Console({ data, demo, error, pinRequired = false, role =
                           value={pick.text} onChange={(e) => setPick({ ...pick, text: e.target.value })}
                           style={{ width: "100%", marginTop: 8, padding: "8px 10px", fontSize: 15, background: "transparent", color: "inherit", border: "1px solid #2A3A4B", borderRadius: 8, resize: "vertical" }} />)}
                       <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 0 2px", fontSize: 14, cursor: "pointer" }}>
-                        <input type="checkbox" disabled={!reached(sel)} checked={pick.id === sel.id && pick.dnd} onChange={(e) => setPick({ id: sel.id, v: pick.id === sel.id ? pick.v : "", dnd: e.target.checked, text: pick.id === sel.id ? pick.text : "" })} />
+                        <input type="checkbox" disabled={!canNote(sel)} checked={pick.id === sel.id && pick.dnd} onChange={(e) => setPick({ id: sel.id, v: pick.id === sel.id ? pick.v : "", dnd: e.target.checked, text: pick.id === sel.id ? pick.text : "" })} />
                         Parent asked not to be called again (Do not disturb)
                       </label>
-                      <button type="button" className="fchip" style={{ marginTop: 6 }} disabled={!reached(sel) || pick.id !== sel.id || (!pick.v && !pick.dnd) || (pick.v === "other" && !pick.text.trim())}
+                      <button type="button" className="fchip" style={{ marginTop: 6 }} disabled={!canNote(sel) || pick.id !== sel.id || (!pick.v && !pick.dnd) || (pick.v === "other" && !pick.text.trim())}
                         onClick={() => saveOutcome(sel.id, pick.v, pick.dnd, pick.text)}>Save</button>
                       {sel.outcome && <div className="sub" style={{ marginTop: 6 }}>Saved: {sel.outcome === "other" ? (sel.note || "Other") : (OUTCOME_LABEL[sel.outcome] ?? sel.outcome)}. Calling has stopped for this enquiry.</div>}
                     </fieldset>)}
